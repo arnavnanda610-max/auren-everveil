@@ -282,7 +282,7 @@ window.addEventListener('keydown',e=>{if(!document.body.classList.contains('read
     message.textContent = "Sending reset email…";
     try {
       const { error } = await db.auth.resetPasswordForEmail(document.getElementById("auth-reset-email").value.trim(), {
-        redirectTo: "https://arnavnanda610-max.github.io/auren-everveil/"
+        redirectTo: (window.location.origin === "https://auren-everveil.vercel.app" || window.location.origin === "https://auren-everveil-trio-cc4a.vercel.app" ? window.location.origin + "/" : "https://arnavnanda610-max.github.io/auren-everveil/")
       });
       if (error) throw error;
       message.textContent = "If an account exists for that email, a password-reset link will arrive shortly. Check spam too.";
@@ -366,7 +366,7 @@ async function checkVolumeAccess(user) {
         : await db.auth.signUp({
     ...credentials,
     options: {
-        emailRedirectTo: "https://arnavnanda610-max.github.io/auren-everveil/"
+        emailRedirectTo: (window.location.origin === "https://auren-everveil.vercel.app" || window.location.origin === "https://auren-everveil-trio-cc4a.vercel.app" ? window.location.origin + "/" : "https://arnavnanda610-max.github.io/auren-everveil/")
     }
 });
       if (error) throw error;
