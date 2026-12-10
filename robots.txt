@@ -1,0 +1,3 @@
+User-agent: *
+Disallow: /admin.html
+Sitemap: https://auren-everveil.vercel.app/sitemap.xml
