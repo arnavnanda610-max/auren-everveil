@@ -707,4 +707,6 @@ finally{btn.disabled=false}
 });
 db.auth.onAuthStateChange(()=>setTimeout(load,0));load();
 })();
+</script><script>
+(()=>{let promptEvent;const btn=document.createElement("button");btn.type="button";btn.className="btn secondary";btn.textContent="Install Everveil";const actions=document.querySelector(".hero .actions");if(!actions)return;actions.append(btn);const standalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;if(standalone())btn.hidden=true;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();promptEvent=e;});window.addEventListener("appinstalled",()=>{btn.hidden=true;promptEvent=null;});btn.addEventListener("click",async()=>{if(promptEvent){const p=promptEvent;promptEvent=null;await p.prompt();await p.userChoice;}else alert("Open your browser menu and choose Install app or Add to Home Screen. On iPhone, use Safari Share → Add to Home Screen.");});if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(console.warn);})();
 </script></body></html>
