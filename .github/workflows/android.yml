@@ -32,7 +32,7 @@ jobs:
           echo '<resources><style name="EverveilTheme" parent="android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">#09090e</item><item name="android:statusBarColor">#09090e</item></style></resources>' > app/src/main/res/values/styles.xml
           echo '<resources><style name="EverveilTheme" parent="android:style/Theme.Material.NoActionBar"><item name="android:windowSplashScreenBackground">#09090e</item><item name="android:windowSplashScreenAnimatedIcon">@drawable/everveil</item><item name="android:windowBackground">#09090e</item></style></resources>' > app/src/main/res/values-v31/styles.xml
           echo "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }; dependencyResolutionManagement { repositories { google(); mavenCentral() } }; rootProject.name = 'Everveil'; include ':app'" > settings.gradle
-          echo "plugins { id 'com.android.application' version '8.6.1' }; android { namespace 'com.everveil.auren'; compileSdk 35; defaultConfig { applicationId 'com.everveil.auren'; minSdk 23; targetSdk 35; versionCode 2; versionName '1.0.1' } }; dependencies { implementation 'androidx.browser:browser:1.8.0' }" > app/build.gradle
+          echo "plugins { id 'com.android.application' version '8.6.1' }; android { namespace 'com.everveil.auren'; compileSdk 35; defaultConfig { applicationId 'com.everveil.auren'; minSdk 23; targetSdk 35; versionCode 3; versionName '1.0.2' } }; dependencies { implementation 'androidx.browser:browser:1.8.0' }" > app/build.gradle
           echo 'android.useAndroidX=true' > gradle.properties
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="Auren: Everveil" android:icon="@drawable/everveil" android:theme="@style/EverveilTheme"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>
@@ -46,7 +46,7 @@ jobs:
           public class MainActivity extends Activity {
             @Override public void onCreate(Bundle state) {
               super.onCreate(state);
-              new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, Uri.parse("https://auren-everveil.vercel.app/"));
+              new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, Uri.parse("https://auren-everveil.vercel.app/?source=android"));
               finish();
             }
           }
