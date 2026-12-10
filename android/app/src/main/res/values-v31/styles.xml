@@ -1,0 +1,7 @@
+<resources>
+    <style name="EverveilTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowSplashScreenBackground">@color/background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/everveil</item>
+        <item name="android:windowBackground">@color/background</item>
+    </style>
+</resources>

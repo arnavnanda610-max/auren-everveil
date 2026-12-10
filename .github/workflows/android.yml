@@ -1,9 +1,10 @@
-name: Everveil Android preview
+name: Everveil Android
 on:
   workflow_dispatch:
   push:
     paths:
       - '.github/workflows/android.yml'
+      - 'android/**'
 permissions:
   contents: read
 jobs:
@@ -11,48 +12,79 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install required Android SDK packages
-        run: |
-          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)
-          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-      - name: Generate Android preview project
+      - name: Install Android SDK packages
         run: |
-          mkdir -p app/src/main/java/com/everveil/auren
-          mkdir -p app/src/main/res/drawable-nodpi app/src/main/res/values app/src/main/res/values-v31
-          python3 -m venv /tmp/everveil-icon
-          /tmp/everveil-icon/bin/pip install cairosvg
-          /tmp/everveil-icon/bin/cairosvg everveil-icon.svg -o app/src/main/res/drawable-nodpi/everveil.png -W 512 -H 512
-          echo '<resources><style name="EverveilTheme" parent="android:style/Theme.Material.NoActionBar"><item name="android:windowBackground">#09090e</item><item name="android:statusBarColor">#09090e</item></style></resources>' > app/src/main/res/values/styles.xml
-          echo '<resources><style name="EverveilTheme" parent="android:style/Theme.Material.NoActionBar"><item name="android:windowSplashScreenBackground">#09090e</item><item name="android:windowSplashScreenAnimatedIcon">@drawable/everveil</item><item name="android:windowBackground">#09090e</item></style></resources>' > app/src/main/res/values-v31/styles.xml
-          echo "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }; dependencyResolutionManagement { repositories { google(); mavenCentral() } }; rootProject.name = 'Everveil'; include ':app'" > settings.gradle
-          echo "plugins { id 'com.android.application' version '8.6.1' }; android { namespace 'com.everveil.auren'; compileSdk 35; defaultConfig { applicationId 'com.everveil.auren'; minSdk 23; targetSdk 35; versionCode 3; versionName '1.0.2' } }; dependencies { implementation 'androidx.browser:browser:1.8.0' }" > app/build.gradle
-          echo 'android.useAndroidX=true' > gradle.properties
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="Auren: Everveil" android:icon="@drawable/everveil" android:theme="@style/EverveilTheme"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>
-          EOF
-          cat > app/src/main/java/com/everveil/auren/MainActivity.java <<'EOF'
-          package com.everveil.auren;
-          import android.app.Activity;
-          import android.os.Bundle;
-          import android.net.Uri;
-          import androidx.browser.customtabs.CustomTabsIntent;
-          public class MainActivity extends Activity {
-            @Override public void onCreate(Bundle state) {
-              super.onCreate(state);
-              new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, Uri.parse("https://auren-everveil.vercel.app/?source=android"));
-              finish();
-            }
-          }
-          EOF
-          gradle assembleDebug
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Build unsigned release
+        run: gradle -p android :app:assembleRelease
+      - name: Store unsigned build for the signing job
+        uses: actions/upload-artifact@v4
+        with:
+          name: Everveil-unsigned-build
+          path: android/app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 3
+  sign:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Everveil-unsigned-build
+          path: unsigned
+      - name: Install signing tools
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -1)
+          "$SDKMANAGER" 'build-tools;35.0.0'
+      - name: Sign and verify the APK
+        env:
+          STORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${STORE_B64:?Missing signing keystore}" "${STORE_PASSWORD:?Missing signing password}"
+          key=$(mktemp "$RUNNER_TEMP/everveil.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$STORE_B64" | base64 --decode > "$key"
+          unset STORE_B64
+          export PATH="$ANDROID_HOME/build-tools/35.0.0:$PATH"
+          apk=Auren-Everveil-1.0.3.apk
+          zipalign -P 16 -f 4 unsigned/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          apksigner sign --ks "$key" --ks-key-alias everveil --ks-pass env:STORE_PASSWORD --out "$apk" "$RUNNER_TEMP/aligned.apk"
+          unset STORE_PASSWORD
+          zipalign -c -P 16 4 "$apk"
+          apksigner verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/cert.txt"
+          aapt dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='com.everveil.auren' versionCode='4' versionName='1.0.3'" "$RUNNER_TEMP/badging.txt"
+          sha256sum "$apk" > "$apk.sha256"
+      - name: Verify deployed Digital Asset Links
+        run: |
+          digest=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/cert.txt")
+          test -n "$digest"
+          for attempt in {1..30}; do
+            if python3 android/verify-links.py "$digest"; then exit 0; fi
+            sleep 10
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
-          name: Everveil-polished-preview-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: Auren-Everveil-1.0.3-signed
+          path: |
+            Auren-Everveil-1.0.3.apk
+            Auren-Everveil-1.0.3.apk.sha256
+          if-no-files-found: error
