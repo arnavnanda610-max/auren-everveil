@@ -1,0 +1,48 @@
+name: Everveil Android preview
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/android.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Generate Android preview project
+        run: |
+          mkdir -p app/src/main/java/com/everveil/auren
+          echo "pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }; dependencyResolutionManagement { repositories { google(); mavenCentral() } }; rootProject.name = 'Everveil'; include ':app'" > settings.gradle
+          echo "plugins { id 'com.android.application' version '8.5.2' }; android { namespace 'com.everveil.auren'; compileSdk 35; defaultConfig { applicationId 'com.everveil.auren'; minSdk 23; targetSdk 35; versionCode 1; versionName '1.0.0' } }; dependencies { implementation 'androidx.browser:browser:1.8.0' }" > app/build.gradle
+          echo 'android.useAndroidX=true' > gradle.properties
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="Auren: Everveil" android:theme="@android:style/Theme.Material.NoActionBar"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>
+          EOF
+          cat > app/src/main/java/com/everveil/auren/MainActivity.java <<'EOF'
+          package com.everveil.auren;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.net.Uri;
+          import androidx.browser.customtabs.CustomTabsIntent;
+          public class MainActivity extends Activity {
+            @Override public void onCreate(Bundle state) {
+              super.onCreate(state);
+              new CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(this, Uri.parse("https://auren-everveil.vercel.app/"));
+              finish();
+            }
+          }
+          EOF
+          gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Everveil-preview-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
