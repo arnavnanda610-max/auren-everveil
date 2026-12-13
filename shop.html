@@ -9,7 +9,7 @@
 :root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#100e17;color:#f6f0e7}*{box-sizing:border-box}body{margin:0}main,header{width:min(960px,92vw);margin:auto}header{padding:22px 0;border-bottom:1px solid #40394a}a{color:#eed398}h1,h2,strong.price{font-family:Georgia,serif}h1{font-size:clamp(2.8rem,8vw,5.2rem);margin:36px 0 16px;line-height:1}h2{font-size:1.7rem;margin:0}.panel{display:grid;grid-template-columns:1.2fr 1fr;background:#211b2b;border:1px solid #605161;border-radius:14px;overflow:hidden}.details,.checkout{padding:clamp(18px,4vw,36px)}.checkout{background:#19161f}.price{display:block;font-size:2.6rem;color:#eed398}input,button,.button{font:inherit;border-radius:6px;padding:10px 14px}input{width:100%;background:#100e17;color:inherit;border:1px solid #877791;margin:6px 0 12px}button,.button{background:#ead09c;color:#201a19;border:0;cursor:pointer;font-weight:650;text-decoration:none;display:inline-block}section{margin:28px 0}ul{padding-left:1.25rem}li{margin:6px 0}@media(max-width:650px){.panel{grid-template-columns:1fr}}
 </style>
 </head>
-<body><header><a href="/">← Auren: Everveil</a></header><main>
+<body><header><a href="/">← Auren: Everveil</a> <a id="shop-admin-link" href="/shop-admin.html" style="float:right" hidden>Shop Admin</a></header><main>
 <h1>Volume shop</h1>
 <section class="panel" aria-labelledby="pass-title">
 <div class="details"><h2 id="pass-title">Everveil reader pass</h2><strong class="price">₹600</strong><p>One-time purchase</p>
@@ -38,6 +38,8 @@ async function showShop(){
  const {data:{user},error}=await db.auth.getUser();
  if(!user){purchase.innerHTML='<a href="/#auth-panel" class="button">Sign in to buy</a><p>Return to the shop after signing in.</p>';return}
  if(error)throw error;
+ const {data:admin}=await db.from("site_admins").select("role").eq("user_id",user.id).maybeSingle();
+ document.querySelector("#shop-admin-link").hidden=!["owner","admin"].includes(admin?.role);
  const {data,error:lookupError}=await db.from('reader_pass_requests').select('status').eq('user_id',user.id).order('created_at',{ascending:false}).limit(1).maybeSingle();
  if(lookupError)throw lookupError;
  if(data?.status==='pending'){statusText.textContent='Your ₹600 payment reference is awaiting manual review.';return}
