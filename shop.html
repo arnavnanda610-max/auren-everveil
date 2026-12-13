@@ -38,7 +38,7 @@ async function showShop(){
  const {data:{user},error}=await db.auth.getUser();
  if(!user){purchase.innerHTML='<a href="/#auth-panel" class="button">Sign in to buy</a><p>Return to the shop after signing in.</p>';return}
  if(error)throw error;
- const {data:admin}=await db.from("site_admins").select("role").eq("user_id",user.id).maybeSingle();
+ const {data:admin}=await db.functions.invoke('everveil-admin',{body:{action:'whoami'}});
  document.querySelector("#shop-admin-link").hidden=!["owner","admin"].includes(admin?.role);
  const {data,error:lookupError}=await db.from('reader_pass_requests').select('status').eq('user_id',user.id).order('created_at',{ascending:false}).limit(1).maybeSingle();
  if(lookupError)throw lookupError;
