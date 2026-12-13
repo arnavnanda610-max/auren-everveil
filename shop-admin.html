@@ -23,7 +23,8 @@
 </script><script>const msg=document.querySelector('#message');
 async function loadAdmin(){
  const {data:{user}}=await db.auth.getUser();if(!user){msg.textContent='Sign in through the Everveil admin page.';return}
- const {data:admin,error}=await db.from('site_admins').select('role').eq('user_id',user.id).maybeSingle();
+ const {data:admin,error}=await db.functions.invoke('everveil-admin',{body:{action:'whoami'}});
+ if(error && error.context?.status!==403){msg.textContent='Could not verify your role. Refresh and try again.';return}
  if(error||!['owner','admin'].includes(admin?.role)){msg.textContent='Admin access required.';return}
  document.querySelector('#controls').hidden=false;
  await refreshRequests();await refreshPreviews();
