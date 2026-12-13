@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#100e17">
+<title>Volume Shop | Auren: Everveil</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#100e17;color:#f6f0e7}*{box-sizing:border-box}body{margin:0}main,header{width:min(960px,92vw);margin:auto}header{padding:22px 0;border-bottom:1px solid #40394a}a{color:#eed398}h1,h2,strong.price{font-family:Georgia,serif}h1{font-size:clamp(2.8rem,8vw,5.2rem);margin:36px 0 16px;line-height:1}h2{font-size:1.7rem;margin:0}.panel{display:grid;grid-template-columns:1.2fr 1fr;background:#211b2b;border:1px solid #605161;border-radius:14px;overflow:hidden}.details,.checkout{padding:clamp(18px,4vw,36px)}.checkout{background:#19161f}.price{display:block;font-size:2.6rem;color:#eed398}input,button,.button{font:inherit;border-radius:6px;padding:10px 14px}input{width:100%;background:#100e17;color:inherit;border:1px solid #877791;margin:6px 0 12px}button,.button{background:#ead09c;color:#201a19;border:0;cursor:pointer;font-weight:650;text-decoration:none;display:inline-block}section{margin:28px 0}ul{padding-left:1.25rem}li{margin:6px 0}@media(max-width:650px){.panel{grid-template-columns:1fr}}
+</style>
+</head>
+<body><header><a href="/">← Auren: Everveil</a></header><main>
+<h1>Volume shop</h1>
+<section class="panel" aria-labelledby="pass-title">
+<div class="details"><h2 id="pass-title">Everveil reader pass</h2><strong class="price">₹600</strong><p>One-time purchase</p>
+<p>Read all five published paid volumes, from <em>The Crown of Ruin</em> through <em>The Final Contradiction</em>.</p>
+<p>Also includes early access to Volume VII when preview chapters open. The pass covers Volumes II–VI permanently. Standard access to Volume VII after the preview ends is separate.</p></div>
+<div class="checkout"><h2>Get the pass</h2><div id="purchase"></div><p id="status" role="status"></p></div>
+</section>
+<section id="previews" hidden><h2>Volume VII early access</h2><p></p><nav></nav><img hidden style="max-width:100%;height:auto" alt=""></section>
+<section><h2>Individual volumes</h2><ul>
+<li><a href="/#volume-2">Volume II · The Crown of Ruin</a></li>
+<li><a href="/#volume-3">Volume III · Kingdoms of Eryndor</a></li>
+<li><a href="/#volume-4">Volume IV · Divine Ascension</a></li>
+<li><a href="/#volume-5">Volume V · Training Under the Forty Gods</a></li>
+<li><a href="/#volume-6">Volume VI · The Final Contradiction</a></li>
+</ul></section></main><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+  const SUPABASE_URL = "https://graurdiqskbjzlxuyrcg.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_NhKz1JcN5m-RB7vpsnEebw_LtrmjMlZ";
+  const db = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+  );
+</script><script>const statusText=document.querySelector('#status'), purchase=document.querySelector('#purchase');
+const uri='upi://pay?pa=9803372726%40fam&pn=Arnav&am=600.00&cu=INR&tn=Everveil%20Reader%20Pass';
+async function showShop(){
+ const {data:{user},error}=await db.auth.getUser();
+ if(!user){purchase.innerHTML='<a href="/#auth-panel" class="button">Sign in to buy</a><p>Return to the shop after signing in.</p>';return}
+ if(error)throw error;
+ const {data,error:lookupError}=await db.from('reader_pass_requests').select('status').eq('user_id',user.id).order('created_at',{ascending:false}).limit(1).maybeSingle();
+ if(lookupError)throw lookupError;
+ if(data?.status==='pending'){statusText.textContent='Your ₹600 payment reference is awaiting manual review.';return}
+ if(data?.status==='approved'){
+  purchase.innerHTML='<strong>Your pass is active.</strong><p>Open a volume below to read it.</p>';
+  await showPreviews();return
+ }
+ if(data?.status==='rejected')statusText.textContent='Your previous payment reference was rejected. Check the reference against your receipt.';
+ purchase.innerHTML='<a class="button" id="upi">Pay ₹600 using UPI</a><p>UPI ID: <strong>9803372726@fam</strong></p><form><label>UPI transaction reference<input required minlength="8" maxlength="64" pattern="[A-Za-z0-9-]+" autocomplete="off"></label><button>Submit for approval</button></form><p>Access starts after an admin verifies your payment.</p>';
+ document.querySelector('#upi').href=uri;
+ purchase.querySelector('form').onsubmit=async event=>{
+  event.preventDefault();const button=purchase.querySelector('button');button.disabled=true;
+  try{
+   const {error}=await db.from('reader_pass_requests').insert({user_id:user.id,payment_reference:purchase.querySelector('input').value.trim()});
+   if(error)throw error;
+   purchase.replaceChildren();await showShop();
+  }catch(e){statusText.textContent=e.code==='23505'?'A request already exists for this account or reference. Reload to check your status.':'Could not submit. Please try again.';button.disabled=false}
+ };
+}
+async function showPreviews(){
+ const root=document.querySelector('#previews');root.hidden=false;
+ const {data,error}=await db.from('volume_seven_previews').select('chapter_number,title').order('chapter_number');if(error)throw error;
+ const label=root.querySelector('p'),img=root.querySelector('img');
+ label.textContent=data.length?'Select a chapter to read.':'The first Volume VII early-access chapter will appear here when it opens.';
+ for(const chapter of data){
+  const b=document.createElement('button');b.textContent='Chapter '+chapter.chapter_number+' · '+chapter.title;root.querySelector('nav').append(b);
+  b.onclick=async()=>{
+   const request=++previewRequest;img.hidden=true;label.textContent='Loading chapter…';
+   const {data:page,error}=await db.from('volume_seven_previews').select('page_data').eq('chapter_number',chapter.chapter_number).maybeSingle();
+   if(request!==previewRequest)return;
+   if(error||!page){label.textContent='This preview is currently unavailable.';return}
+   img.src=page.page_data;img.alt=chapter.title;img.hidden=false;label.textContent=b.textContent;
+  };
+ }
+}
+let previewRequest=0;
+showShop().catch(()=>{statusText.textContent='Could not load the shop. Please reload to try again.'});
+</script></body></html>
