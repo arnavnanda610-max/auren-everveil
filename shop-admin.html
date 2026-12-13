@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#100e17">
+<title>Shop Admin | Auren: Everveil</title>
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui,sans-serif;background:#100e17;color:#f6f0e7}*{box-sizing:border-box}body{margin:0}main,header{width:min(960px,92vw);margin:auto}header{padding:22px 0;border-bottom:1px solid #40394a}a{color:#eed398}h1,h2,strong.price{font-family:Georgia,serif}h1{font-size:clamp(2.8rem,8vw,5.2rem);margin:36px 0 16px;line-height:1}h2{font-size:1.7rem;margin:0}.panel{display:grid;grid-template-columns:1.2fr 1fr;background:#211b2b;border:1px solid #605161;border-radius:14px;overflow:hidden}.details,.checkout{padding:clamp(18px,4vw,36px)}.checkout{background:#19161f}.price{display:block;font-size:2.6rem;color:#eed398}input,button,.button{font:inherit;border-radius:6px;padding:10px 14px}input{width:100%;background:#100e17;color:inherit;border:1px solid #877791;margin:6px 0 12px}button,.button{background:#ead09c;color:#201a19;border:0;cursor:pointer;font-weight:650;text-decoration:none;display:inline-block}section{margin:28px 0}ul{padding-left:1.25rem}li{margin:6px 0}@media(max-width:650px){.panel{grid-template-columns:1fr}}
+</style>
+</head>
+<body><header><a href="/admin.html">← Everveil Admin</a></header><main><h1>Shop admin</h1><p id="message" role="status"></p>
+<div id="controls" hidden><section><h2>₹600 pass requests</h2><p>Verify the amount, recipient and transaction reference in your UPI account before approving.</p><div id="requests"></div></section>
+<section><h2>Volume VII early access</h2><form id="preview-form"><label>Chapter number<input required type="number" min="85" max="98" name="chapter"></label><label>Chapter title<input required maxlength="160" name="title"></label><label>Finished manga page (WebP, PNG or JPEG, up to 3 MB)<input required type="file" accept="image/webp,image/png,image/jpeg" name="art"></label><label>Open to pass holders (local time, blank for now)<input type="datetime-local" name="opens"></label><label>Close preview (optional, local time)<input type="datetime-local" name="closes"></label><button>Publish preview</button></form><div id="published"></div></section></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+  const SUPABASE_URL = "https://graurdiqskbjzlxuyrcg.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_NhKz1JcN5m-RB7vpsnEebw_LtrmjMlZ";
+  const db = window.supabase.createClient(
+    SUPABASE_URL,
+    SUPABASE_KEY
+  );
+</script><script>const msg=document.querySelector('#message');
+async function loadAdmin(){
+ const {data:{user}}=await db.auth.getUser();if(!user){msg.textContent='Sign in through the Everveil admin page.';return}
+ const {data:admin,error}=await db.from('site_admins').select('role').eq('user_id',user.id).maybeSingle();
+ if(error||!['owner','admin'].includes(admin?.role)){msg.textContent='Admin access required.';return}
+ document.querySelector('#controls').hidden=false;
+ await refreshRequests();await refreshPreviews();
+}
+function line(root,text){const p=document.createElement('p');p.textContent=text;root.append(p);return p}
+function action(root,title,run){
+ const b=document.createElement('button');b.textContent=title;root.append(b);
+ b.onclick=async()=>{b.disabled=true;try{await run()}catch(e){msg.textContent=e.message}finally{b.disabled=false}};
+}
+async function refreshRequests(){
+ const root=document.querySelector('#requests');root.replaceChildren();
+ const {data,error}=await db.from('reader_pass_requests').select('id,user_id,payment_reference,created_at').eq('status','pending').order('created_at');if(error)throw error;
+ if(!data.length)line(root,'No pending pass requests.');
+ for(const r of data){
+  const row=line(root,'₹600 · '+r.payment_reference+' · Reader '+r.user_id+' · '+new Date(r.created_at).toLocaleString());
+  for(const decision of ['approved','rejected'])action(row,decision==='approved'?'Approve':'Reject',async()=>{
+   if(!confirm(decision==='approved'?'Approve the verified ₹600 payment and grant the pass?':'Reject this pass request?'))return;
+   const {error}=await db.rpc('review_reader_pass',{p_request:r.id,p_decision:decision});if(error)throw error;await refreshRequests();
+  });
+ }
+}
+async function refreshPreviews(){
+ const root=document.querySelector('#published');root.replaceChildren();
+ const {data,error}=await db.from('volume_seven_previews').select('chapter_number,title,opens_at,closes_at').order('chapter_number');if(error)throw error;
+ for(const ch of data){
+  const row=line(root,'Chapter '+ch.chapter_number+' · '+ch.title+' · Opens '+new Date(ch.opens_at).toLocaleString()+(ch.closes_at?' · Closes '+new Date(ch.closes_at).toLocaleString():''));
+  action(row,'Remove preview',async()=>{
+   if(!confirm('Remove this chapter from the early-access shelf?'))return;
+   const {error}=await db.from('volume_seven_previews').delete().eq('chapter_number',ch.chapter_number);if(error)throw error;await refreshPreviews();
+  });
+ }
+}
+document.querySelector('#preview-form').onsubmit=async e=>{
+ e.preventDefault();const f=e.target,button=f.querySelector('button');button.disabled=true;
+ try{
+  const file=f.elements.art.files[0];
+  if(!['image/webp','image/png','image/jpeg'].includes(file.type)||file.size>3_000_000)throw Error('Choose a WebP, PNG or JPEG up to 3 MB.');
+  const start=f.elements.opens.value?new Date(f.elements.opens.value):new Date(),end=f.elements.closes.value?new Date(f.elements.closes.value):null;
+  if(end&&end<=start)throw Error('Choose a closing time after the opening time.');
+  const page=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('Could not read the image.'));reader.readAsDataURL(file)});
+  const {error}=await db.from('volume_seven_previews').insert({chapter_number:Number(f.elements.chapter.value),title:f.elements.title.value.trim(),page_data:page,opens_at:start.toISOString(),closes_at:end?.toISOString()??null});
+  if(error)throw error;f.reset();msg.textContent='Preview saved.';await refreshPreviews()
+ }catch(e){msg.textContent=e.message}finally{button.disabled=false}
+};
+loadAdmin().catch(e=>{msg.textContent=e.message});
+</script></body></html>
